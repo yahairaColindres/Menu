@@ -120,13 +120,7 @@ router.get('/', async (req, res) => {
                     r.nombre as receta_nombre,
                     r.imagen,
                     r.tiempo,
-                    c.nombre as categoria_nombre,
-                    (SELECT DATE_FORMAT(MAX(m2.fecha), '%Y-%m-%d')
-                     FROM menu_diario m2
-                     WHERE m2.receta_id = m.receta_id AND m2.fecha < m.fecha) as ultima_fecha_anterior,
-                    (SELECT DATEDIFF(m.fecha, MAX(m2.fecha))
-                     FROM menu_diario m2
-                     WHERE m2.receta_id = m.receta_id AND m2.fecha < m.fecha) as dias_desde_anterior
+                    c.nombre as categoria_nombre
              FROM menu_diario m
              JOIN recetas r ON m.receta_id = r.id
              LEFT JOIN categorias c ON r.categoria_id = c.id
@@ -134,6 +128,37 @@ router.get('/', async (req, res) => {
              ORDER BY FIELD(COALESCE(m.tipo, 'almuerzo'), 'desayuno', 'almuerzo', 'bebe'), m.id`,
             [start, end]
         );
+
+        // Calcular última fecha anterior y días de diferencia en JS (100% compatible con MySQL y TiDB Cloud)
+        if (rows.length > 0) {
+            const recetaIds = [...new Set(rows.map(r => r.receta_id))];
+            const placeholders = recetaIds.map(() => '?').join(',');
+            const [prevRows] = await db.query(
+                `SELECT receta_id, DATE_FORMAT(fecha, '%Y-%m-%d') as fecha
+                 FROM menu_diario
+                 WHERE receta_id IN (${placeholders}) AND fecha < ?
+                 ORDER BY fecha DESC`,
+                [...recetaIds, end]
+            );
+            const fechasPorReceta = {};
+            for (const pr of prevRows) {
+                if (!fechasPorReceta[pr.receta_id]) fechasPorReceta[pr.receta_id] = [];
+                fechasPorReceta[pr.receta_id].push(pr.fecha);
+            }
+            for (const row of rows) {
+                const fechas = fechasPorReceta[row.receta_id] || [];
+                const anterior = fechas.find(f => f < row.fecha);
+                if (anterior) {
+                    const dCurr = new Date(`${row.fecha}T00:00:00Z`);
+                    const dPrev = new Date(`${anterior}T00:00:00Z`);
+                    row.ultima_fecha_anterior = anterior;
+                    row.dias_desde_anterior = Math.round((dCurr - dPrev) / (1000 * 60 * 60 * 24));
+                } else {
+                    row.ultima_fecha_anterior = null;
+                    row.dias_desde_anterior = null;
+                }
+            }
+        }
         // Agrupar por fecha (formato YYYY-MM-DD limpio)
         const menuMap = {};
         rows.forEach(row => {
