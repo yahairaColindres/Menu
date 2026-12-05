@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { getMenuDiario, setMenuDiario, getMenuHistorial, deleteMenuDiario, clearMenuDay, useIngredientes } from '../services/api';
 import Recetas from './Recetas';
 import Modal from './Modal';
@@ -12,6 +12,13 @@ const formatDateLocal = (d) => {
     return `${year}-${month}-${day}`;
 };
 
+const formatFechaCorta = (fechaStr) => {
+    if (!fechaStr) return '';
+    const [y, m, d] = fechaStr.split('-').map(Number);
+    if (!y) return fechaStr;
+    return new Date(y, m - 1, d).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+};
+
 const formatFechaLarga = (fechaStr) => {
     if (!fechaStr) return '';
     const [y, m, d] = fechaStr.split('-').map(Number);
@@ -22,6 +29,28 @@ const formatFechaLarga = (fechaStr) => {
         month: 'long',
         year: 'numeric'
     });
+};
+
+const renderRepeticionBadge = (item) => {
+    if (item.dias_desde_anterior === null || item.dias_desde_anterior === undefined) return null;
+    const dias = Number(item.dias_desde_anterior);
+    if (Number.isNaN(dias)) return null;
+    const esReciente = dias <= 7;
+    return (
+        <div style={{
+            marginTop: 5,
+            fontSize: '0.68rem',
+            fontWeight: 800,
+            padding: '3px 7px',
+            borderRadius: 8,
+            background: esReciente ? '#FFF3E0' : '#E8F5E9',
+            color: esReciente ? '#E65100' : '#2E7D32',
+            border: `1px solid ${esReciente ? '#FFB74D' : '#A5D6A7'}`,
+            display: 'inline-block'
+        }}>
+            {esReciente ? '⚠️' : '🗓️'} Hace {dias} {dias === 1 ? 'día' : 'días'} ({formatFechaCorta(item.ultima_fecha_anterior)})
+        </div>
+    );
 };
 
 const dayColors = [
@@ -55,6 +84,7 @@ export default function MenuSemanal() {
     const [recetaAlerta, setRecetaAlerta] = useState(null);
     const [confirmOpen, setConfirmOpen] = useState(null);
     const [clearDate, setClearDate] = useState(null);
+    const historialPromiseRef = useRef(null);
 
     const hoy = new Date();
     const lunes = new Date(hoy);
@@ -78,18 +108,23 @@ export default function MenuSemanal() {
 
     useEffect(() => { loadMenu(); }, [semana]);
 
-    const openPicker = async (fechaStr, tipo) => {
+    const openPicker = (fechaStr, tipo) => {
         setSelectedDate(fechaStr);
         setSelectedTipo(tipo);
         setRecetaAlerta(null);
+        setHistorialUso({});
         setModalOpen(true);
-        try {
-            const { data } = await getMenuHistorial(fechaStr);
-            setHistorialUso(data || {});
-        } catch (e) {
-            console.error("Error al cargar historial de recetas:", e);
-            setHistorialUso({});
-        }
+        const promise = getMenuHistorial(fechaStr)
+            .then(({ data }) => {
+                const map = data || {};
+                setHistorialUso(map);
+                return map;
+            })
+            .catch((e) => {
+                console.error("Error al cargar historial de recetas:", e);
+                return {};
+            });
+        historialPromiseRef.current = promise;
     };
 
     const confirmarGuardarReceta = async (receta) => {
@@ -144,8 +179,14 @@ export default function MenuSemanal() {
     const handleAddReceta = async (receta) => {
         if (!receta || !receta.id) return;
 
+        // Esperar a que termine de cargar el historial si el usuario hizo clic rápido
+        let mapaHistorial = historialUso;
+        if (historialPromiseRef.current) {
+            mapaHistorial = await historialPromiseRef.current;
+        }
+
         // Verificar si esta receta ya fue usada antes para alertar y mantener variedad
-        const uso = historialUso[receta.id];
+        const uso = mapaHistorial?.[receta.id] || mapaHistorial?.[String(receta.id)];
         if (uso) {
             setRecetaAlerta({ receta, uso });
             return;
@@ -316,6 +357,7 @@ export default function MenuSemanal() {
                                                             <div style={{ fontWeight: '800', fontSize: '0.86rem', color: '#0D47A1', lineHeight: 1.3 }}>
                                                                 🍼 {item.receta_nombre}
                                                             </div>
+                                                            {renderRepeticionBadge(item)}
                                                         </div>
                                                     </div>
                                                     <button
@@ -406,6 +448,7 @@ export default function MenuSemanal() {
                                                             <div style={{ fontWeight: '800', fontSize: '0.92rem', color: '#1A1714', lineHeight: 1.3 }}>
                                                                 {item.receta_nombre}
                                                             </div>
+                                                            {renderRepeticionBadge(item)}
                                                         </div>
                                                     </div>
 
@@ -489,6 +532,7 @@ export default function MenuSemanal() {
                                                             <div style={{ fontWeight: '800', fontSize: '0.85rem', color: '#0D47A1', lineHeight: 1.3 }}>
                                                                 🍼 {item.receta_nombre}
                                                             </div>
+                                                            {renderRepeticionBadge(item)}
                                                         </div>
                                                     </div>
 

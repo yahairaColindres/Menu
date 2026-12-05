@@ -120,7 +120,13 @@ router.get('/', async (req, res) => {
                     r.nombre as receta_nombre,
                     r.imagen,
                     r.tiempo,
-                    c.nombre as categoria_nombre
+                    c.nombre as categoria_nombre,
+                    (SELECT DATE_FORMAT(MAX(m2.fecha), '%Y-%m-%d')
+                     FROM menu_diario m2
+                     WHERE m2.receta_id = m.receta_id AND m2.fecha < m.fecha) as ultima_fecha_anterior,
+                    (SELECT DATEDIFF(m.fecha, MAX(m2.fecha))
+                     FROM menu_diario m2
+                     WHERE m2.receta_id = m.receta_id AND m2.fecha < m.fecha) as dias_desde_anterior
              FROM menu_diario m
              JOIN recetas r ON m.receta_id = r.id
              LEFT JOIN categorias c ON r.categoria_id = c.id
