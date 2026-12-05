@@ -84,6 +84,13 @@ export default function MenuSemanal() {
     const [recetaAlerta, setRecetaAlerta] = useState(null);
     const [confirmOpen, setConfirmOpen] = useState(null);
     const [clearDate, setClearDate] = useState(null);
+    const [exportOpen, setExportOpen] = useState(false);
+    const [exportScope, setExportScope] = useState('semana'); // semana | mes
+    const [exportIncluirDesayuno, setExportIncluirDesayuno] = useState(false);
+    const [exportIncluirBebe, setExportIncluirBebe] = useState(false);
+    const [exportMenuData, setExportMenuData] = useState({});
+    const [exportLoading, setExportLoading] = useState(false);
+    const [copiadoOk, setCopiadoOk] = useState(false);
     const historialPromiseRef = useRef(null);
 
     const hoy = new Date();
@@ -208,6 +215,119 @@ export default function MenuSemanal() {
         setClearDate(null);
     };
 
+    const loadExportData = async (scope) => {
+        setExportScope(scope);
+        setCopiadoOk(false);
+        if (scope === 'semana') {
+            setExportMenuData(menu || {});
+            return;
+        }
+        // Mes completo del primer día visible
+        setExportLoading(true);
+        try {
+            const ref = dias[0];
+            const firstDay = new Date(ref.getFullYear(), ref.getMonth(), 1);
+            const lastDay = new Date(ref.getFullYear(), ref.getMonth() + 1, 0);
+            const { data } = await getMenuDiario({
+                start: formatDateLocal(firstDay),
+                end: formatDateLocal(lastDay)
+            });
+            setExportMenuData(data || {});
+        } catch (e) {
+            console.error('Error cargando menú del mes para exportar:', e);
+            setExportMenuData({});
+        } finally {
+            setExportLoading(false);
+        }
+    };
+
+    const openExportModal = () => {
+        setExportOpen(true);
+        setExportIncluirDesayuno(false);
+        setExportIncluirBebe(false);
+        loadExportData('semana');
+    };
+
+    const buildExportText = () => {
+        const ref = dias[0];
+        let fechasList = [];
+        let tituloRango = '';
+
+        if (exportScope === 'semana') {
+            fechasList = dias.map(d => ({ date: d, str: formatDateLocal(d) }));
+            tituloRango = `Semana del ${formatFechaCorta(fechasList[0].str)} al ${formatFechaCorta(fechasList[6].str)}`;
+        } else {
+            const year = ref.getFullYear();
+            const month = ref.getMonth();
+            const totalDays = new Date(year, month + 1, 0).getDate();
+            fechasList = Array.from({ length: totalDays }, (_, i) => {
+                const d = new Date(year, month, i + 1);
+                return { date: d, str: formatDateLocal(d) };
+            });
+            const mesNombre = ref.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+            tituloRango = mesNombre.charAt(0).toUpperCase() + mesNombre.slice(1);
+        }
+
+        const dataSource = exportScope === 'semana' ? (menu || {}) : (exportMenuData || {});
+        const lineas = [];
+
+        for (const { date, str } of fechasList) {
+            const items = dataSource[str] || [];
+            const almuerzos = items.filter(r => r.tipo === 'almuerzo' || (!r.tipo && r.categoria_nombre !== 'Menú Bebé'));
+            const desayunos = items.filter(r => r.tipo === 'desayuno');
+            const bebes = items.filter(r => r.tipo === 'bebe' || (!r.tipo && r.categoria_nombre === 'Menú Bebé'));
+
+            const partes = [];
+            if (almuerzos.length > 0) {
+                const nombres = almuerzos.map(x => x.receta_nombre).join(', ');
+                partes.push(exportIncluirDesayuno || exportIncluirBebe ? `Almuerzo: ${nombres}` : nombres);
+            }
+            if (exportIncluirDesayuno && desayunos.length > 0) {
+                partes.push(`Desayuno Bebé: ${desayunos.map(x => x.receta_nombre).join(', ')}`);
+            }
+            if (exportIncluirBebe && bebes.length > 0) {
+                partes.push(`Menú Bebé: ${bebes.map(x => x.receta_nombre).join(', ')}`);
+            }
+
+            if (partes.length > 0) {
+                const diaSemana = date.toLocaleDateString('es-ES', { weekday: 'long' });
+                const diaCap = diaSemana.charAt(0).toUpperCase() + diaSemana.slice(1);
+                const fechaCorta = date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+                lineas.push(`• *${diaCap} ${fechaCorta}:* ${partes.join(' | ')}`);
+            }
+        }
+
+        const encabezado = `🍽️ *MENÚ DE ALMUERZOS*\n📅 ${tituloRango}\n`;
+        if (lineas.length === 0) {
+            return `${encabezado}\n(No hay comidas agendadas en este período)`;
+        }
+        return `${encabezado}\n${lineas.join('\n')}`;
+    };
+
+    const handleCopyExport = async () => {
+        const text = buildExportText();
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopiadoOk(true);
+            setTimeout(() => setCopiadoOk(false), 2500);
+        } catch {
+            // Fallback para navegadores sin clipboard API
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            setCopiadoOk(true);
+            setTimeout(() => setCopiadoOk(false), 2500);
+        }
+    };
+
+    const handleShareWhatsApp = () => {
+        const text = buildExportText();
+        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    };
+
     return (
         <div>
             <div className="page-header" style={{ marginBottom: 20 }}>
@@ -215,21 +335,30 @@ export default function MenuSemanal() {
                     <div className="page-title" style={{ fontSize: '1.75rem', fontWeight: 800 }}>Menú Semanal</div>
                     <div className="page-subtitle">Agenda Desayuno Bebé, Almuerzo Principal y Menú Bebé de forma independiente</div>
                 </div>
-                <div className="week-nav" style={{ background: '#FFF', padding: '6px 14px', borderRadius: '30px', boxShadow: '0 2px 10px rgba(0,0,0,0.06)', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <button className="btn-icon" onClick={() => setSemana(semana - 1)} title="Semana anterior">←</button>
-                    <span className="week-label" style={{ fontWeight: 700, padding: '0 8px' }}>
-                        {dias[0].toLocaleDateString()} - {dias[6].toLocaleDateString()}
-                    </span>
-                    <button className="btn-icon" onClick={() => setSemana(semana + 1)} title="Siguiente semana">→</button>
-                    {semana !== 0 && (
-                        <button
-                            className="btn-secondary btn-sm"
-                            style={{ marginLeft: 4, borderRadius: '20px', padding: '4px 10px', fontSize: '0.75rem' }}
-                            onClick={() => setSemana(0)}
-                        >
-                            Hoy
-                        </button>
-                    )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <button
+                        className="btn-primary btn-sm"
+                        style={{ borderRadius: '30px', padding: '9px 16px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6 }}
+                        onClick={openExportModal}
+                    >
+                        📤 Exportar menú
+                    </button>
+                    <div className="week-nav" style={{ background: '#FFF', padding: '6px 14px', borderRadius: '30px', boxShadow: '0 2px 10px rgba(0,0,0,0.06)', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <button className="btn-icon" onClick={() => setSemana(semana - 1)} title="Semana anterior">←</button>
+                        <span className="week-label" style={{ fontWeight: 700, padding: '0 8px' }}>
+                            {dias[0].toLocaleDateString()} - {dias[6].toLocaleDateString()}
+                        </span>
+                        <button className="btn-icon" onClick={() => setSemana(semana + 1)} title="Siguiente semana">→</button>
+                        {semana !== 0 && (
+                            <button
+                                className="btn-secondary btn-sm"
+                                style={{ marginLeft: 4, borderRadius: '20px', padding: '4px 10px', fontSize: '0.75rem' }}
+                                onClick={() => setSemana(0)}
+                            >
+                                Hoy
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -642,6 +771,87 @@ export default function MenuSemanal() {
                     </div>
                 </div>
             )}
+
+            <Modal
+                isOpen={exportOpen}
+                onClose={() => setExportOpen(false)}
+                title="📤 Exportar Menú para Enviar"
+                noFooter
+            >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                            type="button"
+                            className={exportScope === 'semana' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+                            onClick={() => loadExportData('semana')}
+                        >
+                            📅 Esta semana
+                        </button>
+                        <button
+                            type="button"
+                            className={exportScope === 'mes' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+                            onClick={() => loadExportData('mes')}
+                        >
+                            📆 Todo el mes
+                        </button>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: '0.84rem', fontWeight: 700, color: '#444' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                            <input
+                                type="checkbox"
+                                checked={exportIncluirDesayuno}
+                                onChange={e => setExportIncluirDesayuno(e.target.checked)}
+                            />
+                            Incluir Desayuno Bebé
+                        </label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                            <input
+                                type="checkbox"
+                                checked={exportIncluirBebe}
+                                onChange={e => setExportIncluirBebe(e.target.checked)}
+                            />
+                            Incluir Menú Bebé
+                        </label>
+                    </div>
+
+                    {exportLoading ? (
+                        <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-3)' }}>Cargando menú del mes...</div>
+                    ) : (
+                        <textarea
+                            className="textarea"
+                            readOnly
+                            value={buildExportText()}
+                            style={{
+                                minHeight: 210,
+                                fontFamily: 'inherit',
+                                fontSize: '0.9rem',
+                                lineHeight: 1.55,
+                                background: '#FAFAFA',
+                                color: '#1A1714'
+                            }}
+                        />
+                    )}
+
+                    <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                        <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={handleCopyExport}
+                        >
+                            {copiadoOk ? '✅ ¡Copiado!' : '📋 Copiar mensaje'}
+                        </button>
+                        <button
+                            type="button"
+                            className="btn-primary"
+                            style={{ background: '#25D366', borderColor: '#25D366', color: '#FFF' }}
+                            onClick={handleShareWhatsApp}
+                        >
+                            💬 Enviar por WhatsApp
+                        </button>
+                    </div>
+                </div>
+            </Modal>
 
             <ConfirmDialog
                 isOpen={confirmOpen !== null}
