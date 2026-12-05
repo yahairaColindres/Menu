@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { getMenuDiario, setMenuDiario, deleteMenuDiario, clearMenuDay, useIngredientes } from '../services/api';
+import { getMenuDiario, setMenuDiario, getMenuHistorial, deleteMenuDiario, clearMenuDay, useIngredientes } from '../services/api';
 import Recetas from './Recetas';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
@@ -10,6 +10,18 @@ const formatDateLocal = (d) => {
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
+};
+
+const formatFechaLarga = (fechaStr) => {
+    if (!fechaStr) return '';
+    const [y, m, d] = fechaStr.split('-').map(Number);
+    if (!y) return fechaStr;
+    return new Date(y, m - 1, d).toLocaleDateString('es-ES', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+    });
 };
 
 const dayColors = [
@@ -39,6 +51,8 @@ export default function MenuSemanal() {
     const [modalOpen, setModalOpen] = useState(false);
     const [selectedDate, setSelectedDate] = useState('');
     const [selectedTipo, setSelectedTipo] = useState('almuerzo');
+    const [historialUso, setHistorialUso] = useState({});
+    const [recetaAlerta, setRecetaAlerta] = useState(null);
     const [confirmOpen, setConfirmOpen] = useState(null);
     const [clearDate, setClearDate] = useState(null);
 
@@ -64,16 +78,25 @@ export default function MenuSemanal() {
 
     useEffect(() => { loadMenu(); }, [semana]);
 
-    const openPicker = (fechaStr, tipo) => {
+    const openPicker = async (fechaStr, tipo) => {
         setSelectedDate(fechaStr);
         setSelectedTipo(tipo);
+        setRecetaAlerta(null);
         setModalOpen(true);
+        try {
+            const { data } = await getMenuHistorial(fechaStr);
+            setHistorialUso(data || {});
+        } catch (e) {
+            console.error("Error al cargar historial de recetas:", e);
+            setHistorialUso({});
+        }
     };
 
-    const handleAddReceta = async (receta) => {
+    const confirmarGuardarReceta = async (receta) => {
         if (!receta || !receta.id) return;
 
-        // 1. Cerrar el modal al instante
+        // 1. Cerrar modales al instante
+        setRecetaAlerta(null);
         setModalOpen(false);
 
         // 2. Reemplazar únicamente el tiempo de comida elegido (desayuno, almuerzo o bebé)
@@ -116,6 +139,19 @@ export default function MenuSemanal() {
             console.error("Error guardando receta:", err);
             loadMenu();
         }
+    };
+
+    const handleAddReceta = async (receta) => {
+        if (!receta || !receta.id) return;
+
+        // Verificar si esta receta ya fue usada antes para alertar y mantener variedad
+        const uso = historialUso[receta.id];
+        if (uso) {
+            setRecetaAlerta({ receta, uso });
+            return;
+        }
+
+        await confirmarGuardarReceta(receta);
     };
 
     const handleRemove = async (id) => {
@@ -486,7 +522,7 @@ export default function MenuSemanal() {
 
             <Modal
                 isOpen={modalOpen}
-                onClose={() => setModalOpen(false)}
+                onClose={() => { setModalOpen(false); setRecetaAlerta(null); }}
                 title={`Elegir ${TIPO_LABELS[selectedTipo] || 'Receta'} - ${selectedDate}`}
                 noFooter
             >
@@ -494,8 +530,74 @@ export default function MenuSemanal() {
                     onSelectReceta={handleAddReceta}
                     seleccionModo={true}
                     soloBebe={selectedTipo === 'desayuno' || selectedTipo === 'bebe'}
+                    historialUso={historialUso}
                 />
             </Modal>
+
+            {/* Alerta de variedad: muestra cuándo fue la última vez que comió esa receta y los días de diferencia */}
+            {recetaAlerta && (
+                <div className="modal-overlay" style={{ zIndex: 1200 }} onClick={() => setRecetaAlerta(null)}>
+                    <div
+                        className="modal confirm-dialog"
+                        style={{ maxWidth: 440, borderRadius: 18, overflow: 'hidden' }}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div
+                            className="modal-header"
+                            style={{
+                                background: recetaAlerta.uso.dias_diferencia <= 7 ? '#FFF3E0' : '#EBF5FF',
+                                borderBottom: `2px solid ${recetaAlerta.uso.dias_diferencia <= 7 ? '#FFB74D' : '#64B5F6'}`
+                            }}
+                        >
+                            <div
+                                className="modal-title"
+                                style={{ color: recetaAlerta.uso.dias_diferencia <= 7 ? '#E65100' : '#0D47A1', fontWeight: 900 }}
+                            >
+                                {recetaAlerta.uso.dias_diferencia <= 7 ? '⚠️ Receta usada recientemente' : '📅 Historial de esta receta'}
+                            </div>
+                        </div>
+                        <div className="modal-body" style={{ padding: '18px 20px', textAlign: 'center' }}>
+                            <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#1A1714', marginBottom: 10 }}>
+                                {recetaAlerta.uso.direccion === 'mismo_dia'
+                                    ? `Ya agendaste "${recetaAlerta.receta.nombre}" para este mismo día`
+                                    : recetaAlerta.uso.direccion === 'antes'
+                                        ? `Hace ${recetaAlerta.uso.dias_diferencia} ${recetaAlerta.uso.dias_diferencia === 1 ? 'día' : 'días'} comió "${recetaAlerta.receta.nombre}"`
+                                        : `"${recetaAlerta.receta.nombre}" ya está agendado en ${recetaAlerta.uso.dias_diferencia} ${recetaAlerta.uso.dias_diferencia === 1 ? 'día' : 'días'}`}
+                            </div>
+                            <div style={{
+                                background: '#F8F9FA',
+                                border: '1px solid var(--border)',
+                                borderRadius: 12,
+                                padding: '10px 14px',
+                                fontSize: '0.88rem',
+                                color: '#444',
+                                lineHeight: 1.5
+                            }}>
+                                <div>
+                                    <strong>🗓️ Fecha:</strong> {formatFechaLarga(recetaAlerta.uso.ultima_fecha)}
+                                </div>
+                                <div>
+                                    <strong>🍽️ Tiempo:</strong> {TIPO_LABELS[recetaAlerta.uso.tipo] || recetaAlerta.uso.tipo}
+                                </div>
+                            </div>
+                        </div>
+                        <div className="modal-footer" style={{ display: 'flex', gap: 10, justifyContent: 'center', padding: '12px 18px 18px' }}>
+                            <button
+                                className="btn-secondary"
+                                onClick={() => setRecetaAlerta(null)}
+                            >
+                                🔄 Elegir otra
+                            </button>
+                            <button
+                                className="btn-primary"
+                                onClick={() => confirmarGuardarReceta(recetaAlerta.receta)}
+                            >
+                                ✅ Agregar igual
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <ConfirmDialog
                 isOpen={confirmOpen !== null}

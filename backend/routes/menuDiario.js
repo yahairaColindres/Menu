@@ -44,6 +44,66 @@ function ensureMenuSchema() {
 
 ensureMenuSchema();
 
+// Historial de última vez que se usó cada receta respecto a una fecha de referencia (?fecha=YYYY-MM-DD)
+router.get('/historial', async (req, res) => {
+    const refFecha = req.query.fecha || new Date().toISOString().slice(0, 10);
+    try {
+        await ensureMenuSchema();
+        const [rows] = await db.query(
+            `SELECT m.receta_id,
+                    DATE_FORMAT(m.fecha, '%Y-%m-%d') as fecha,
+                    COALESCE(m.tipo, 'almuerzo') as tipo,
+                    DATEDIFF(?, m.fecha) as dias_diferencia
+             FROM menu_diario m
+             ORDER BY m.fecha DESC`,
+            [refFecha]
+        );
+
+        // Para cada receta_id, elegir la ocurrencia más relevante respecto a refFecha:
+        // 1) Si existe en fecha anterior (dias_diferencia > 0): la más reciente antes de refFecha (menor dias_diferencia > 0)
+        // 2) Si no, si existe el mismo día (dias_diferencia === 0)
+        // 3) Si no, la más cercana en fecha futura (menor |dias_diferencia|)
+        const historial = {};
+        const grouped = {};
+        for (const row of rows) {
+            if (!grouped[row.receta_id]) grouped[row.receta_id] = [];
+            grouped[row.receta_id].push(row);
+        }
+
+        for (const [recetaId, list] of Object.entries(grouped)) {
+            const anteriores = list.filter(x => x.dias_diferencia > 0).sort((a, b) => a.dias_diferencia - b.dias_diferencia);
+            const mismoDia = list.filter(x => x.dias_diferencia === 0);
+            const futuras = list.filter(x => x.dias_diferencia < 0).sort((a, b) => Math.abs(a.dias_diferencia) - Math.abs(b.dias_diferencia));
+
+            let chosen = null;
+            let direccion = 'antes';
+            if (anteriores.length > 0) {
+                chosen = anteriores[0];
+                direccion = 'antes';
+            } else if (mismoDia.length > 0) {
+                chosen = mismoDia[0];
+                direccion = 'mismo_dia';
+            } else if (futuras.length > 0) {
+                chosen = futuras[0];
+                direccion = 'despues';
+            }
+
+            if (chosen) {
+                historial[recetaId] = {
+                    ultima_fecha: chosen.fecha,
+                    dias_diferencia: Math.abs(chosen.dias_diferencia),
+                    tipo: chosen.tipo,
+                    direccion
+                };
+            }
+        }
+
+        res.json(historial);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 // Obtener menú por rango de fechas (ej: ?start=2025-01-01&end=2025-01-07)
 router.get('/', async (req, res) => {
     const { start, end } = req.query;

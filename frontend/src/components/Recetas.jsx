@@ -23,7 +23,7 @@ export function esRecetaBebe(receta, catName = '') {
     return catEsBebe || nombreEsBebe;
 }
 
-export default function Recetas({ onSelectReceta, seleccionModo = false, soloBebe = false }) {
+export default function Recetas({ onSelectReceta, seleccionModo = false, soloBebe = false, historialUso = {} }) {
     const [recetas, setRecetas] = useState([]);
     const [categorias, setCategorias] = useState([]);
     const [listaComprasItems, setListaComprasItems] = useState([]);
@@ -373,7 +373,37 @@ export default function Recetas({ onSelectReceta, seleccionModo = false, soloBeb
                                             <div className="recipe-card-title" style={{ fontSize: '0.95rem', fontWeight: 800, lineHeight: 1.35, color: esBebe ? '#0D47A1' : '#1A1714' }}>
                                                 {esBebe ? `🍼 ${receta.nombre}` : receta.nombre}
                                             </div>
-                                            {receta.tiempo && <small className="page-subtitle" style={{ fontSize: '0.75rem', marginTop: 4, color: esBebe ? '#1565C0' : undefined }}>⏱️ {receta.tiempo}</small>}
+                                            {receta.tiempo && <small className="page-subtitle" style={{ fontSize: '0.75rem', marginTop: 4 }}>⏱️ {receta.tiempo}</small>}
+
+                                            {seleccionModo && historialUso[receta.id] && (() => {
+                                                const uso = historialUso[receta.id];
+                                                const [y, m, d] = (uso.ultima_fecha || '').split('-').map(Number);
+                                                const fechaCorta = y ? new Date(y, m - 1, d).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : uso.ultima_fecha;
+                                                const esReciente = uso.direccion === 'mismo_dia' || uso.dias_diferencia <= 7;
+                                                let texto = '';
+                                                if (uso.direccion === 'mismo_dia') {
+                                                    texto = `⚠️ Ya está este día (${fechaCorta})`;
+                                                } else if (uso.direccion === 'antes') {
+                                                    texto = `${esReciente ? '⚠️' : '🗓️'} Hace ${uso.dias_diferencia} ${uso.dias_diferencia === 1 ? 'día' : 'días'} (${fechaCorta})`;
+                                                } else {
+                                                    texto = `📅 En ${uso.dias_diferencia} ${uso.dias_diferencia === 1 ? 'día' : 'días'} (${fechaCorta})`;
+                                                }
+                                                return (
+                                                    <div style={{
+                                                        marginTop: 6,
+                                                        fontSize: '0.72rem',
+                                                        fontWeight: 800,
+                                                        padding: '4px 8px',
+                                                        borderRadius: 8,
+                                                        background: esReciente ? '#FFF3E0' : '#E8F5E9',
+                                                        color: esReciente ? '#E65100' : '#2E7D32',
+                                                        border: `1px solid ${esReciente ? '#FFB74D' : '#A5D6A7'}`,
+                                                        display: 'inline-block'
+                                                    }}>
+                                                        {texto}
+                                                    </div>
+                                                );
+                                            })()}
                                             
                                             {!seleccionModo && (
                                                 <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>

@@ -27,6 +27,7 @@ export const getMenuDiario = (start, end) => {
     return API.get(`/menu-diario?start=${start}&end=${end}`);
 };
 export const setMenuDiario = (data) => API.post('/menu-diario', data);
+export const getMenuHistorial = (fecha) => API.get(`/menu-diario/historial?fecha=${fecha || ''}`);
 export const deleteMenuDiario = (id) => API.delete(`/menu-diario/${id}`);
 export const clearMenuDay = (fecha) => API.delete(`/menu-diario/day/${fecha}`);
 
