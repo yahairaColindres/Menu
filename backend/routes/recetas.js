@@ -117,14 +117,23 @@ function ensureRecetasSchema() {
 
 ensureRecetasSchema();
 
-// Obtener todas las recetas (con ingredientes)
+// Obtener todas las recetas (con ingredientes en solo 2 consultas en paralelo — sin N+1)
 router.get('/', async (req, res) => {
     try {
         await ensureRecetasSchema();
-        const [recetas] = await db.query('SELECT * FROM recetas ORDER BY nombre');
-        for (let receta of recetas) {
-            const [ingredientes] = await db.query('SELECT id, nombre, cantidad FROM ingredientes WHERE receta_id = ?', [receta.id]);
-            receta.ingredientes = ingredientes;
+        const [[recetas], [allIngredientes]] = await Promise.all([
+            db.query('SELECT * FROM recetas ORDER BY nombre'),
+            db.query('SELECT id, receta_id, nombre, cantidad FROM ingredientes')
+        ]);
+
+        const ingMap = {};
+        for (const ing of allIngredientes) {
+            if (!ingMap[ing.receta_id]) ingMap[ing.receta_id] = [];
+            ingMap[ing.receta_id].push({ id: ing.id, nombre: ing.nombre, cantidad: ing.cantidad });
+        }
+
+        for (const receta of recetas) {
+            receta.ingredientes = ingMap[receta.id] || [];
         }
         res.json(recetas);
     } catch (err) {

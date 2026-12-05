@@ -52,8 +52,10 @@ export default function Recetas({ onSelectReceta, seleccionModo = false, soloBeb
     useEffect(() => { 
         load(); 
         loadCats(); 
-        loadCompras();
-    }, []);
+        if (!seleccionModo) {
+            loadCompras();
+        }
+    }, [seleccionModo]);
 
     const load = async () => { 
         const { data } = await getRecetas(); 
@@ -327,6 +329,8 @@ export default function Recetas({ onSelectReceta, seleccionModo = false, soloBeb
                                                     src={receta.imagen} 
                                                     className="recipe-img" 
                                                     alt={receta.nombre} 
+                                                    loading="lazy"
+                                                    decoding="async"
                                                     style={{ height: 145, width: '100%', objectFit: 'cover', display: 'block' }}
                                                     onError={(e) => {
                                                         e.target.onerror = null;

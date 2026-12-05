@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { getMenuDiario, setMenuDiario, getMenuHistorial, deleteMenuDiario, clearMenuDay, useIngredientes } from '../services/api';
+import { getMenuDiario, setMenuDiario, getMenuHistorial, deleteMenuDiario, clearMenuDay, useIngredientes, getRecetas, getCategorias } from '../services/api';
 import Recetas from './Recetas';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
@@ -114,6 +114,12 @@ export default function MenuSemanal() {
     };
 
     useEffect(() => { loadMenu(); }, [semana]);
+
+    // Precargar recetas y categorías en segundo plano para que el selector abra al instante
+    useEffect(() => {
+        getRecetas().catch(() => {});
+        getCategorias().catch(() => {});
+    }, []);
 
     const openPicker = (fechaStr, tipo) => {
         setSelectedDate(fechaStr);

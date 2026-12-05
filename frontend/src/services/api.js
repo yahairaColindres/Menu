@@ -7,17 +7,74 @@ const API = axios.create({
     baseURL,
 });
 
+// Caché en memoria para abrir el selector de recetas al instante (se limpia al crear/editar/borrar)
+let recetasCache = null;
+let recetasPromise = null;
+let categoriasCache = null;
+let categoriasPromise = null;
+
+export const invalidateRecetasCache = () => { recetasCache = null; recetasPromise = null; };
+export const invalidateCategoriasCache = () => { categoriasCache = null; categoriasPromise = null; };
+
 // Categorías
-export const getCategorias = () => API.get('/categorias');
-export const createCategoria = (data) => API.post('/categorias', data);
-export const updateCategoria = (id, data) => API.put(`/categorias/${id}`, data);
-export const deleteCategoria = (id) => API.delete(`/categorias/${id}`);
+export const getCategorias = async (force = false) => {
+    if (!force && categoriasCache) return { data: categoriasCache };
+    if (!force && categoriasPromise) return categoriasPromise;
+    categoriasPromise = API.get('/categorias').then(res => {
+        categoriasCache = res.data;
+        categoriasPromise = null;
+        return res;
+    }).catch(err => {
+        categoriasPromise = null;
+        throw err;
+    });
+    return categoriasPromise;
+};
+export const createCategoria = async (data) => {
+    const res = await API.post('/categorias', data);
+    invalidateCategoriasCache();
+    return res;
+};
+export const updateCategoria = async (id, data) => {
+    const res = await API.put(`/categorias/${id}`, data);
+    invalidateCategoriasCache();
+    return res;
+};
+export const deleteCategoria = async (id) => {
+    const res = await API.delete(`/categorias/${id}`);
+    invalidateCategoriasCache();
+    return res;
+};
 
 // Recetas
-export const getRecetas = () => API.get('/recetas');
-export const createReceta = (data) => API.post('/recetas', data);
-export const updateReceta = (id, data) => API.put(`/recetas/${id}`, data);
-export const deleteReceta = (id) => API.delete(`/recetas/${id}`);
+export const getRecetas = async (force = false) => {
+    if (!force && recetasCache) return { data: recetasCache };
+    if (!force && recetasPromise) return recetasPromise;
+    recetasPromise = API.get('/recetas').then(res => {
+        recetasCache = res.data;
+        recetasPromise = null;
+        return res;
+    }).catch(err => {
+        recetasPromise = null;
+        throw err;
+    });
+    return recetasPromise;
+};
+export const createReceta = async (data) => {
+    const res = await API.post('/recetas', data);
+    invalidateRecetasCache();
+    return res;
+};
+export const updateReceta = async (id, data) => {
+    const res = await API.put(`/recetas/${id}`, data);
+    invalidateRecetasCache();
+    return res;
+};
+export const deleteReceta = async (id) => {
+    const res = await API.delete(`/recetas/${id}`);
+    invalidateRecetasCache();
+    return res;
+};
 
 // Menú Semanal / Diario
 export const getMenuDiario = (start, end) => {
