@@ -3,16 +3,18 @@ import ListaCompras from './components/ListaCompras';
 import MenuSemanal from './components/MenuSemanal';
 import Recetas from './components/Recetas';
 import Categorias from './components/Categorias';
+import Pendientes from './components/Pendientes';
 
 function App() {
     const [activeTab, setActiveTab] = useState('menu');
     const [mobileOpen, setMobileOpen] = useState(false);
 
     const navItems = [
-        { id: 'menu',      label: 'Menú',      icon: '📅' },
-        { id: 'compras',   label: 'Compras',   icon: '🛒' },
-        { id: 'recetas',   label: 'Recetas',   icon: '📖' },
-        { id: 'categorias',label: 'Categorías',icon: '🏷️' },
+        { id: 'menu',       label: 'Menú',       icon: '📅' },
+        { id: 'compras',    label: 'Compras',    icon: '🛒' },
+        { id: 'recetas',    label: 'Recetas',    icon: '📖' },
+        { id: 'pendientes', label: 'Pendientes', icon: '📝' },
+        { id: 'categorias', label: 'Categorías', icon: '🏷️' },
     ];
 
     const handleNav = (id) => {
@@ -58,6 +60,7 @@ function App() {
                 {activeTab === 'menu'       && <MenuSemanal />}
                 {activeTab === 'compras'    && <ListaCompras />}
                 {activeTab === 'recetas'    && <Recetas />}
+                {activeTab === 'pendientes' && <Pendientes />}
                 {activeTab === 'categorias' && <Categorias />}
             </div>
 

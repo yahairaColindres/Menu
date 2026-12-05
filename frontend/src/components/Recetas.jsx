@@ -14,7 +14,16 @@ const PRESET_FOOD_PHOTOS = [
     { label: '🍼 Bebé', url: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=800&q=80' }
 ];
 
-export default function Recetas({ onSelectReceta, seleccionModo = false }) {
+export function esRecetaBebe(receta, catName = '') {
+    if (receta?.es_bebe === 1 || receta?.es_bebe === true) return true;
+    const cat = (catName || receta?.categoria_nombre || '').toLowerCase();
+    const nombre = (receta?.nombre || '').toLowerCase();
+    const catEsBebe = cat.includes('bebé') || /\bbebe\b/.test(cat);
+    const nombreEsBebe = nombre.includes('papilla') || nombre.includes('bebé') || /\bbebe\b/.test(nombre);
+    return catEsBebe || nombreEsBebe;
+}
+
+export default function Recetas({ onSelectReceta, seleccionModo = false, soloBebe = false }) {
     const [recetas, setRecetas] = useState([]);
     const [categorias, setCategorias] = useState([]);
     const [listaComprasItems, setListaComprasItems] = useState([]);
@@ -23,6 +32,12 @@ export default function Recetas({ onSelectReceta, seleccionModo = false }) {
     const [formOpen, setFormOpen] = useState(false);
     const [editing, setEditing] = useState(null);
     const [search, setSearch] = useState('');
+    const [verTodasEnBebe, setVerTodasEnBebe] = useState(false);
+    const [filtroSoloBebe, setFiltroSoloBebe] = useState(false);
+
+    useEffect(() => {
+        setVerTodasEnBebe(false);
+    }, [soloBebe]);
 
     const [form, setForm] = useState({
         nombre: '',
@@ -30,6 +45,7 @@ export default function Recetas({ onSelectReceta, seleccionModo = false }) {
         instrucciones: '',
         imagen: '',
         categoria_id: '',
+        es_bebe: false,
         ingredientes: []
     });
 
@@ -68,6 +84,7 @@ export default function Recetas({ onSelectReceta, seleccionModo = false }) {
             instrucciones: '',
             imagen: '',
             categoria_id: '',
+            es_bebe: false,
             ingredientes: []
         });
         setFormOpen(true);
@@ -75,6 +92,7 @@ export default function Recetas({ onSelectReceta, seleccionModo = false }) {
 
     const handleEdit = (receta, e) => {
         if (e) e.stopPropagation();
+        const catObj = getCatObj(receta.categoria_id);
         setEditing(receta);
         setForm({
             nombre: receta.nombre || '',
@@ -82,6 +100,7 @@ export default function Recetas({ onSelectReceta, seleccionModo = false }) {
             instrucciones: receta.instrucciones || '',
             imagen: receta.imagen || '',
             categoria_id: receta.categoria_id || '',
+            es_bebe: esRecetaBebe(receta, catObj?.nombre || ''),
             ingredientes: receta.ingredientes || []
         });
         setFormOpen(true);
@@ -137,14 +156,25 @@ export default function Recetas({ onSelectReceta, seleccionModo = false }) {
         }
     };
 
-    const filtered = recetas.filter(r => r.nombre.toLowerCase().includes(search.toLowerCase()));
     const getCatObj = (catId) => categorias.find(c => String(c.id) === String(catId));
 
-    const mainSectionsOrder = ['Plato Fuerte', 'Complemento', 'Ensaladas', 'Menú Bebé', 'Postres'];
+    const filtered = recetas.filter(r => {
+        if (!r.nombre.toLowerCase().includes(search.toLowerCase())) return false;
+        const catObj = getCatObj(r.categoria_id);
+        if (soloBebe && !verTodasEnBebe) {
+            return esRecetaBebe(r, catObj?.nombre || '');
+        }
+        if (!seleccionModo && filtroSoloBebe) {
+            return esRecetaBebe(r, catObj?.nombre || '');
+        }
+        return true;
+    });
+
+    const mainSectionsOrder = ['Plato Fuerte', 'Complemento', 'Ensaladas', 'Bebé', 'Menú Bebé', 'Postres'];
 
     const groupedRecetas = filtered.reduce((acc, receta) => {
         const catObj = getCatObj(receta.categoria_id);
-        const catName = catObj ? catObj.nombre : 'Otras Comidas';
+        const catName = catObj ? catObj.nombre : (esRecetaBebe(receta) ? 'Bebé' : 'Otras Comidas');
         if (!acc[catName]) {
             acc[catName] = {
                 catObj,
@@ -178,12 +208,38 @@ export default function Recetas({ onSelectReceta, seleccionModo = false }) {
                 )}
 
                 {seleccionModo && (
-                    <div style={{ background: '#E8F5E9', borderBottom: '1.5px solid #81C784', padding: '12px 16px', color: '#1B5E20', fontWeight: 800, fontSize: '0.9rem', textAlign: 'center' }}>
-                        👇 Haz clic en la foto o tarjeta de cualquier comida para seleccionarla
+                    <div style={{
+                        background: soloBebe ? '#E3F2FD' : '#E8F5E9',
+                        borderBottom: soloBebe ? '1.5px solid #42A5F5' : '1.5px solid #81C784',
+                        padding: '12px 16px',
+                        color: soloBebe ? '#0D47A1' : '#1B5E20',
+                        fontWeight: 800,
+                        fontSize: '0.9rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: 8
+                    }}>
+                        <span>
+                            {soloBebe && !verTodasEnBebe
+                                ? '🍼 Mostrando solo recetas de Menú Bebé — haz clic en una para seleccionarla'
+                                : '👇 Haz clic en la foto o tarjeta de cualquier comida para seleccionarla'}
+                        </span>
+                        {soloBebe && (
+                            <button
+                                type="button"
+                                className="btn-secondary btn-sm"
+                                style={{ fontSize: '0.76rem', borderRadius: '20px', padding: '4px 12px', background: '#FFF', color: '#0D47A1', border: '1px solid #90CAF9' }}
+                                onClick={() => setVerTodasEnBebe(v => !v)}
+                            >
+                                {verTodasEnBebe ? '🍼 Ver solo recetas de Bebé' : 'Ver todas las recetas'}
+                            </button>
+                        )}
                     </div>
                 )}
                 
-                <div className="filter-bar">
+                <div className="filter-bar" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                     <div className="search-wrap" style={{ flex: 1 }}>
                         <span className="search-icon">🔍</span>
                         <input 
@@ -193,6 +249,25 @@ export default function Recetas({ onSelectReceta, seleccionModo = false }) {
                             onChange={e => setSearch(e.target.value)} 
                         />
                     </div>
+                    {!seleccionModo && (
+                        <button
+                            type="button"
+                            onClick={() => setFiltroSoloBebe(v => !v)}
+                            style={{
+                                padding: '8px 14px',
+                                borderRadius: 20,
+                                border: filtroSoloBebe ? '2px solid #1E88E5' : '1.5px solid #90CAF9',
+                                background: filtroSoloBebe ? '#1E88E5' : '#EBF5FF',
+                                color: filtroSoloBebe ? '#FFFFFF' : '#0D47A1',
+                                fontWeight: 800,
+                                fontSize: '0.82rem',
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
+                            }}
+                        >
+                            🍼 {filtroSoloBebe ? 'Mostrando Solo Bebé ✓' : 'Filtrar Solo Bebé'}
+                        </button>
+                    )}
                 </div>
             </div>
 
@@ -204,39 +279,45 @@ export default function Recetas({ onSelectReceta, seleccionModo = false }) {
                         </div>
                     </div>
                 ) : (
-                    sortedGroupEntries.map(([catName, group]) => (
+                    sortedGroupEntries.map(([catName, group]) => {
+                        const groupEsBebe = catName.toLowerCase().includes('bebé') || /\bbebe\b/.test(catName.toLowerCase());
+                        return (
                         <div key={catName} style={{ marginBottom: 28 }}>
                             <h2 style={{
                                 fontFamily: 'var(--font-display)',
                                 fontSize: '1.3rem',
                                 fontWeight: 800,
-                                color: group.catObj ? group.catObj.color : '#1A1714',
-                                borderBottom: group.catObj ? `2.5px solid ${group.catObj.color}` : '2.5px solid var(--border)',
+                                color: groupEsBebe ? '#1565C0' : (group.catObj ? group.catObj.color : '#1A1714'),
+                                borderBottom: groupEsBebe ? '2.5px solid #42A5F5' : (group.catObj ? `2.5px solid ${group.catObj.color}` : '2.5px solid var(--border)'),
                                 paddingBottom: 6,
                                 marginBottom: 16,
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: 8
                             }}>
-                                <span>{catName}</span>
+                                <span>{groupEsBebe ? `🍼 ${catName}` : catName}</span>
                                 <span style={{ fontSize: '0.82rem', fontWeight: 'normal', color: 'var(--text-3)' }}>
                                     ({group.items.length} disponibles)
                                 </span>
                             </h2>
 
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 16 }}>
-                                {group.items.map(receta => (
+                                {group.items.map(receta => {
+                                    const esBebe = esRecetaBebe(receta, catName);
+                                    return (
                                     <div 
                                         key={receta.id} 
                                         className="recipe-card" 
                                         onClick={() => handleCardClick(receta)}
                                         style={{ 
                                             cursor: 'pointer', 
-                                            border: seleccionModo ? '2.5px solid var(--accent)' : '1px solid var(--border)',
+                                            border: esBebe
+                                                ? (seleccionModo ? '2.5px solid #1E88E5' : '2px solid #42A5F5')
+                                                : (seleccionModo ? '2.5px solid var(--accent)' : '1px solid var(--border)'),
                                             borderRadius: 14,
                                             overflow: 'hidden',
-                                            background: '#FFFFFF',
-                                            boxShadow: '0 4px 14px rgba(0,0,0,0.07)',
+                                            background: esBebe ? '#EBF5FF' : '#FFFFFF',
+                                            boxShadow: esBebe ? '0 4px 14px rgba(33, 150, 243, 0.16)' : '0 4px 14px rgba(0,0,0,0.07)',
                                             transition: 'transform 0.18s ease, box-shadow 0.18s ease'
                                         }}
                                     >
@@ -249,25 +330,50 @@ export default function Recetas({ onSelectReceta, seleccionModo = false }) {
                                                     style={{ height: 145, width: '100%', objectFit: 'cover', display: 'block' }}
                                                     onError={(e) => {
                                                         e.target.onerror = null;
-                                                        e.target.src = 'https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=800&q=80';
+                                                        e.target.src = esBebe
+                                                            ? 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=800&q=80'
+                                                            : 'https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=800&q=80';
                                                     }}
                                                 />
                                             ) : (
-                                                <div className="recipe-img-placeholder" style={{ height: 145, fontSize: '2.4rem' }}>🍽️</div>
+                                                <div className="recipe-img-placeholder" style={{ height: 145, fontSize: '2.4rem', background: esBebe ? '#D6ECFF' : undefined }}>
+                                                    {esBebe ? '🍼' : '🍽️'}
+                                                </div>
+                                            )}
+
+                                            {esBebe && (
+                                                <div style={{
+                                                    position: 'absolute',
+                                                    top: 8,
+                                                    left: 8,
+                                                    zIndex: 2,
+                                                    background: '#1E88E5',
+                                                    color: '#FFFFFF',
+                                                    fontSize: '0.7rem',
+                                                    fontWeight: 800,
+                                                    padding: '3px 9px',
+                                                    borderRadius: '20px',
+                                                    boxShadow: '0 2px 6px rgba(0,0,0,0.25)',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: 4
+                                                }}>
+                                                    🍼 Bebé
+                                                </div>
                                             )}
 
                                             {seleccionModo && (
-                                                <div className="recipe-select-overlay">
+                                                <div className="recipe-select-overlay" style={esBebe ? { background: 'rgba(21, 101, 192, 0.18)' } : undefined}>
                                                     👉 Clic para seleccionar
                                                 </div>
                                             )}
                                         </div>
 
-                                        <div className="recipe-card-body" style={{ padding: 12 }}>
-                                            <div className="recipe-card-title" style={{ fontSize: '0.95rem', fontWeight: 800, lineHeight: 1.35, color: '#1A1714' }}>
-                                                {receta.nombre}
+                                        <div className="recipe-card-body" style={{ padding: 12, background: esBebe ? '#EBF5FF' : '#FFFFFF' }}>
+                                            <div className="recipe-card-title" style={{ fontSize: '0.95rem', fontWeight: 800, lineHeight: 1.35, color: esBebe ? '#0D47A1' : '#1A1714' }}>
+                                                {esBebe ? `🍼 ${receta.nombre}` : receta.nombre}
                                             </div>
-                                            {receta.tiempo && <small className="page-subtitle" style={{ fontSize: '0.75rem', marginTop: 4 }}>⏱️ {receta.tiempo}</small>}
+                                            {receta.tiempo && <small className="page-subtitle" style={{ fontSize: '0.75rem', marginTop: 4, color: esBebe ? '#1565C0' : undefined }}>⏱️ {receta.tiempo}</small>}
                                             
                                             {!seleccionModo && (
                                                 <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
@@ -277,10 +383,12 @@ export default function Recetas({ onSelectReceta, seleccionModo = false }) {
                                             )}
                                         </div>
                                     </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         </div>
-                    ))
+                        );
+                    })
                 )}
             </div>
 
@@ -343,6 +451,31 @@ export default function Recetas({ onSelectReceta, seleccionModo = false }) {
                         </select>
                     </div>
                 </div>
+
+                {/* Permite que una receta pertenezca a su categoría normal Y también a Menú Bebé */}
+                <label
+                    style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '10px 14px',
+                        marginBottom: 14,
+                        borderRadius: 12,
+                        background: form.es_bebe ? '#EBF5FF' : '#F8F9FA',
+                        border: form.es_bebe ? '2px solid #42A5F5' : '1.5px solid var(--border)',
+                        cursor: 'pointer',
+                        fontWeight: 700,
+                        color: form.es_bebe ? '#0D47A1' : '#333'
+                    }}
+                >
+                    <input
+                        type="checkbox"
+                        checked={!!form.es_bebe}
+                        onChange={e => setForm({ ...form, es_bebe: e.target.checked })}
+                        style={{ width: 20, height: 20, accentColor: '#1E88E5', cursor: 'pointer' }}
+                    />
+                    <span>🍼 También es apta para Menú Bebé (card azul y aparece en Desayuno/Menú Bebé)</span>
+                </label>
 
                 {/* Sección de Imagen: Permite pegar un link, subir desde la computadora/celular o elegir fotos preestablecidas */}
                 <div className="form-group" style={{ marginBottom: 14 }}>

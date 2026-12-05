@@ -49,4 +49,12 @@ export const clearComprados = () => API.delete('/lista-compras/clear-comprados')
 export const addIngredientes = (data) => API.post('/lista-compras/add-ingredientes', data);
 export const useIngredientes = (data) => API.post('/lista-compras/use-ingredientes', data);
 
+// Pendientes / Anotaciones
+export const getPendientes = () => API.get('/pendientes');
+export const createPendiente = (data) => API.post('/pendientes', data);
+export const updatePendiente = (id, data) => API.put(`/pendientes/${id}`, data);
+export const togglePendiente = (id) => API.patch(`/pendientes/${id}/toggle`);
+export const deletePendiente = (id) => API.delete(`/pendientes/${id}`);
+export const clearPendientesCompletados = () => API.delete('/pendientes/clear-completados');
+
 export default API;

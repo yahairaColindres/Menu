@@ -35,11 +35,13 @@ const categoriasRoutes = require('./routes/categorias');
 const recetasRoutes = require('./routes/recetas');
 const listaComprasRoutes = require('./routes/listaCompras.js');
 const menuDiarioRoutes = require('./routes/menuDiario');
+const pendientesRoutes = require('./routes/pendientes');
 
 app.use('/api/categorias', categoriasRoutes);
 app.use('/api/recetas', recetasRoutes);
 app.use('/api/lista-compras', listaComprasRoutes);
 app.use('/api/menu-diario', menuDiarioRoutes);
+app.use('/api/pendientes', pendientesRoutes);
 
 // Servir frontend en producción si existe la carpeta compilada dist
 const frontendDist = path.join(__dirname, '../frontend/dist');
